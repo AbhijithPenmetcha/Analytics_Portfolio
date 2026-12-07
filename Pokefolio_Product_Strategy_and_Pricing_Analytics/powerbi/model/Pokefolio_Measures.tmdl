@@ -1,0 +1,881 @@
+createOrReplace
+
+	table _Measures
+		lineageTag: 203f941f-468a-4408-8660-946b3756c9fe
+
+		/// Count of documented card records.
+		measure 'Total Cards' =
+				
+				COUNTROWS('Card Portfolio')
+			formatString: #,##0
+			displayFolder: 01 - Executive Overview
+			lineageTag: f8165e9b-ed22-4512-8001-a83ac08d8a38
+
+		/// Count of catalogue sets including empty entries.
+		measure 'Total Sets' =
+				
+				COUNTROWS('Expansion Portfolio')
+			formatString: #,##0
+			displayFolder: 01 - Executive Overview
+			lineageTag: 4e213be0-4bfa-4535-ac5e-cc55c952a947
+
+		/// Distinct series in the selected expansion catalogue.
+		measure 'Total Series' =
+				
+				DISTINCTCOUNT('Expansion Portfolio'[series_id])
+			formatString: #,##0
+			displayFolder: 01 - Executive Overview
+			lineageTag: 4d887e66-ab9d-4453-8ba2-33d28d1479dc
+
+		/// Species in the reference catalogue; not release-date responsive.
+		measure 'Total Pokémon Species' =
+				
+				DISTINCTCOUNT('Pokémon Representation'[pokemon_id])
+			formatString: #,##0
+			displayFolder: 01 - Executive Overview
+			lineageTag: 54d291dc-fc9a-4586-abcf-ce541488f5b8
+
+		/// Documented physical card count.
+		measure 'Physical Cards' =
+				
+				CALCULATE(
+				    [Total Cards],
+				    'Card Portfolio'[product_format] = "Physical"
+				)
+			formatString: #,##0
+			displayFolder: 01 - Executive Overview
+			lineageTag: c776b05b-2a14-405a-b0fe-7a740cdcc879
+
+		/// Documented digital card count.
+		measure 'Digital Cards' =
+				
+				CALCULATE(
+				    [Total Cards],
+				    'Card Portfolio'[product_format] = "Digital"
+				)
+			formatString: #,##0
+			displayFolder: 01 - Executive Overview
+			lineageTag: 540521ca-b36b-4e1d-b5f9-3dd4260ca7c2
+
+		/// Physical cards divided by total cards.
+		measure 'Physical Card Share' =
+				
+				DIVIDE([Physical Cards], [Total Cards])
+			formatString: 0.00%
+			displayFolder: 01 - Executive Overview
+			lineageTag: eb669cef-833b-4028-9802-ba52df4053ba
+
+		/// Digital cards divided by total cards.
+		measure 'Digital Card Share' =
+				
+				DIVIDE([Digital Cards], [Total Cards])
+			formatString: 0.00%
+			displayFolder: 01 - Executive Overview
+			lineageTag: 08e83d72-c504-4879-9bf5-134e6ccbc316
+
+		/// Sets with at least one documented card.
+		measure 'Populated Sets' = ```
+				
+				        CALCULATE(
+				            [Total Sets],
+				            'Expansion Portfolio'[actual_card_count] > 0
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 02 - Product Strategy
+			lineageTag: 79d10421-38d1-46a8-90fc-9db39a5809cc
+
+		/// Card count divided by populated sets; use expansion-level filters.
+		measure 'Average Set Size' = ```
+				
+				        DIVIDE([Total Cards], [Populated Sets])
+				```
+			formatString: #,##0.00
+			displayFolder: 02 - Product Strategy
+			lineageTag: 5c0db6a7-2a8f-4f1a-94d6-440ff6c87f06
+
+		/// Median documented card count across populated sets.
+		measure 'Median Set Size' = ```
+				
+				        MEDIANX(
+				            FILTER(
+				                'Expansion Portfolio',
+				                'Expansion Portfolio'[actual_card_count] > 0
+				            ),
+				            'Expansion Portfolio'[actual_card_count]
+				        )
+				```
+			formatString: #,##0.00
+			displayFolder: 02 - Product Strategy
+			lineageTag: cd8c96eb-e077-40b2-a7bc-86c91eb0a693
+
+		/// Cards in sets passing release-date quality checks.
+		measure 'Dated Cards' = ```
+				
+				        CALCULATE(
+				            [Total Cards],
+				            'Expansion Portfolio'[release_date_quality_pass] = TRUE()
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 02 - Product Strategy
+			lineageTag: 9f98b77d-8ca2-4991-a036-8d42ba85515c
+
+		/// Populated sets passing release-date quality checks.
+		measure 'Dated Set Releases' = ```
+				
+				        CALCULATE(
+				            [Populated Sets],
+				            'Expansion Portfolio'[release_date_quality_pass] = TRUE()
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 02 - Product Strategy
+			lineageTag: 4f0df4b0-4211-44e1-865f-6429748f436a
+
+		/// Dated cards divided by dated set releases.
+		measure 'Average Release Size' = ```
+				
+				        DIVIDE([Dated Cards], [Dated Set Releases])
+				```
+			formatString: #,##0.00
+			displayFolder: 02 - Product Strategy
+			lineageTag: f80d7aad-552c-4e41-be68-51e84f3679dc
+
+		/// Dated card count in the comparable prior-year date context.
+		measure 'Prior Year Cards' = ```
+				
+				        CALCULATE(
+				            [Dated Cards],
+				            DATEADD('Calendar'[Date], -1, YEAR)
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 02 - Product Strategy
+			lineageTag: 881c2c61-f08a-4bb4-9677-01c6073a8693
+
+		/// Year-over-year dated catalogue growth; suppresses 2026 and later.
+		measure 'YoY Catalogue Growth' = ```
+				
+				        VAR _PreviousYearCards = [Prior Year Cards]
+				        RETURN
+				            IF(
+				                HASONEVALUE('Calendar'[Year])
+				                    && MAX('Calendar'[Year]) < 2026
+				                    && _PreviousYearCards > 0,
+				                DIVIDE(
+				                    [Dated Cards] - _PreviousYearCards,
+				                    _PreviousYearCards
+				                )
+				            )
+				```
+			formatString: 0.00%
+			displayFolder: 02 - Product Strategy
+			lineageTag: fe437df2-d6d9-454c-b8f9-9c39ccf3c0ab
+
+		/// Cumulative dated catalogue through the selected maximum date.
+		measure 'Cumulative Catalogue Cards' = ```
+				
+				        VAR _CurrentDate = MAX('Calendar'[Date])
+				        RETURN
+				            CALCULATE(
+				                [Dated Cards],
+				                FILTER(
+				                    ALL('Calendar'),
+				                    'Calendar'[Date] <= _CurrentDate
+				                )
+				            )
+				```
+			formatString: #,##0
+			displayFolder: 02 - Product Strategy
+			lineageTag: 7aa90444-78a8-42bb-92e5-ea28b7212ed1
+
+		/// Annual rolling average over up to three years; excludes 2026 and later.
+		measure 'Rolling 3-Year Average Cards' = ```
+				
+				        VAR _CurrentYear = MAX('Calendar'[Year])
+				        VAR _YearsToAverage =
+				            FILTER(
+				                ALL('Calendar'),
+				                'Calendar'[Year] >= _CurrentYear - 2
+				                    && 'Calendar'[Year] <= _CurrentYear
+				            )
+				        RETURN
+				            IF(
+				                HASONEVALUE('Calendar'[Year])
+				                    && _CurrentYear < 2026,
+				                AVERAGEX(
+				                    SUMMARIZE(
+				                        _YearsToAverage,
+				                        'Calendar'[Year]
+				                    ),
+				                    VAR _AnalysisYear = 'Calendar'[Year]
+				                    RETURN
+				                        CALCULATE(
+				                            [Dated Cards],
+				                            REMOVEFILTERS('Calendar'),
+				                            'Calendar'[Year] = _AnalysisYear
+				                        )
+				                )
+				            )
+				```
+			formatString: #,##0.00
+			displayFolder: 02 - Product Strategy
+			lineageTag: 0cf082ef-c799-4db9-8c51-25eb4da8cc2e
+
+		/// Distinct species linked to Pokemon-category cards.
+		measure 'Represented Pokémon' = ```
+				
+				        CALCULATE(
+				            DISTINCTCOUNT('Character Relationships'[pokemon_id]),
+				            'Character Relationships'[card_category] = "Pokémon"
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 03 - Character Intelligence
+			lineageTag: 6183d0d9-6504-42bf-9b74-e2013528e3a5
+
+		/// Distinct species represented on physical Pokemon-category cards.
+		measure 'Physical Pokémon Species' = ```
+				
+				        CALCULATE(
+				            [Represented Pokémon],
+				            KEEPFILTERS(
+				                'Card Portfolio'[product_format] = "Physical"
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 03 - Character Intelligence
+			lineageTag: f7692176-5f22-48dc-a762-d7ffa64752ab
+
+		/// Distinct species represented on digital Pokemon-category cards.
+		measure 'Digital Pokémon Species' = ```
+				
+				        CALCULATE(
+				            [Represented Pokémon],
+				            KEEPFILTERS(
+				                'Card Portfolio'[product_format] = "Digital"
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 03 - Character Intelligence
+			lineageTag: f7cf0bc2-2634-46b6-aeb7-a0414eab7a13
+
+		/// Physical represented species divided by reference species count.
+		measure 'Physical Species Coverage' = ```
+				
+				        DIVIDE(
+				            [Physical Pokémon Species],
+				            [Total Pokémon Species]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 03 - Character Intelligence
+			lineageTag: a3cea3e0-5df8-4f55-8b9b-ca8a523ccb83
+
+		/// Digital represented species divided by reference species count.
+		measure 'Digital Species Coverage' = ```
+				
+				        DIVIDE(
+				            [Digital Pokémon Species],
+				            [Total Pokémon Species]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 03 - Character Intelligence
+			lineageTag: 46f3b8b8-bfcf-4b87-9f3a-913b1045659d
+
+		/// Distinct mapped Pokemon-category cards in context.
+		measure 'Pokémon Card Appearances' = ```
+				
+				        CALCULATE(
+				            DISTINCTCOUNT('Character Relationships'[card_id]),
+				            'Character Relationships'[card_category] = "Pokémon"
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 03 - Character Intelligence
+			lineageTag: a1895083-3845-4086-84ce-9188156f8484
+
+		/// Sum of fractional species weights on Pokemon-category cards.
+		measure 'Fractional Pokémon Cards' = ```
+				
+				        CALCULATE(
+				            SUM('Character Relationships'[fractional_card_weight]),
+				            'Character Relationships'[card_category] = "Pokémon"
+				        )
+				```
+			formatString: #,##0.00
+			displayFolder: 03 - Character Intelligence
+			lineageTag: d29c902e-cb72-4b23-8dcf-16d4080ea161
+
+		/// Fractional card share relative to all species in the current non-species context.
+		measure 'Character Representation Share' = ```
+				
+				        DIVIDE(
+				            [Fractional Pokémon Cards],
+				            CALCULATE(
+				                [Fractional Pokémon Cards],
+				                REMOVEFILTERS('Pokémon Representation')
+				            )
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 03 - Character Intelligence
+			lineageTag: c114a5c2-4939-4f8e-bd9b-223bcbd91589
+
+		/// Selected species share of the full reference catalogue.
+		measure 'Species Catalogue Share' = ```
+				
+				        DIVIDE(
+				            [Total Pokémon Species],
+				            CALCULATE(
+				                [Total Pokémon Species],
+				                REMOVEFILTERS('Pokémon Representation')
+				            )
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 03 - Character Intelligence
+			lineageTag: 3c06fbc4-4ea5-4480-b982-a35277876385
+
+		/// Representation share divided by species catalogue share.
+		measure 'Representation Index' = ```
+				
+				        DIVIDE(
+				            [Character Representation Share],
+				            [Species Catalogue Share]
+				        )
+				```
+			formatString: #,##0.00
+			displayFolder: 03 - Character Intelligence
+			lineageTag: 31aa53fd-e71d-4b7a-bcc1-c8f59d9568af
+
+		/// Species represented physically but not digitally in context; avoid single-format filters. Not evidence of demand.
+		measure 'Digital Assortment Gap' = ```
+				
+				        COUNTROWS(
+				            FILTER(
+				                VALUES('Pokémon Representation'[pokemon_id]),
+				                CALCULATE([Physical Pokémon Species]) > 0
+				                    && COALESCE(
+				                        CALCULATE([Digital Pokémon Species]),
+				                        0
+				                    ) = 0
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 03 - Character Intelligence
+			lineageTag: 4b34c03e-0c8c-49af-9df5-d70fb433fc43
+
+		/// Species represented in both formats in context; avoid single-format filters.
+		measure 'Cross-Format Pokémon Species' = ```
+				
+				        COUNTROWS(
+				            FILTER(
+				                VALUES('Pokémon Representation'[pokemon_id]),
+				                CALCULATE([Physical Pokémon Species]) > 0
+				                    && CALCULATE([Digital Pokémon Species]) > 0
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 03 - Character Intelligence
+			lineageTag: 5053db35-23f6-4155-8459-cf2f5a63e480
+
+		/// Distinct credited illustrator labels, not necessarily unique individuals.
+		measure 'Distinct Illustrators' = ```
+				
+				        CALCULATE(
+				            DISTINCTCOUNT('Card Portfolio'[illustrator]),
+				            'Card Portfolio'[has_illustrator] = TRUE()
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: 51bc97ee-686e-4c57-9d70-83be2c596b3a
+
+		/// Cards with documented illustrator credit.
+		measure 'Illustrated Cards' = ```
+				
+				        CALCULATE(
+				            [Total Cards],
+				            'Card Portfolio'[has_illustrator] = TRUE()
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: f3b8af1f-e9ba-4964-bfca-afe0207ecce0
+
+		/// Illustrated cards divided by total cards.
+		measure 'Illustrator Coverage' = ```
+				
+				        DIVIDE(
+				            [Illustrated Cards],
+				            [Total Cards]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: 75ccf2b7-8d75-439b-a05b-456cc3782213
+
+		/// Illustrated card share relative to all illustrator labels in context.
+		measure 'Illustrator Contribution Share' = ```
+				
+				        DIVIDE(
+				            [Illustrated Cards],
+				            CALCULATE(
+				                [Illustrated Cards],
+				                REMOVEFILTERS('Card Portfolio'[illustrator])
+				            )
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: 7c3a8297-03e2-447d-9523-8afee23aecad
+
+		/// Illustrated cards divided by distinct credited labels.
+		measure 'Average Cards per Illustrator' = ```
+				
+				        DIVIDE(
+				            [Illustrated Cards],
+				            [Distinct Illustrators]
+				        )
+				```
+			formatString: #,##0.00
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: 448f9b71-2dbc-4321-9e6f-b1a52a6fa023
+
+		/// Cards in physical promotional product segments.
+		measure 'Physical Promotional Cards' = ```
+				
+				        CALCULATE(
+				            [Total Cards],
+				            KEEPFILTERS(
+				                'Expansion Portfolio'[product_segment]
+				                    = "Physical promotional"
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: cbcce669-eb55-48b3-b85e-d2981a591f99
+
+		/// Cards in digital promotional product segments.
+		measure 'Digital Promotional Cards' = ```
+				
+				        CALCULATE(
+				            [Total Cards],
+				            KEEPFILTERS(
+				                'Expansion Portfolio'[product_segment]
+				                    = "Digital promotional"
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: 862be71c-2c84-4a1f-81f2-bd3465fa4393
+
+		/// Cards in physical and digital promotional segments.
+		measure 'Total Promotional Cards' = ```
+				
+				        [Physical Promotional Cards]
+				            + [Digital Promotional Cards]
+				```
+			formatString: #,##0
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: 6ccad0ad-d3d1-462a-9c98-b224fdc81c4a
+
+		/// Promotional segment cards divided by total cards.
+		measure 'Promotional Card Share' = ```
+				
+				        DIVIDE(
+				            [Total Promotional Cards],
+				            [Total Cards]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: a5aa45af-ada5-4db3-90df-7937b183ed55
+
+		/// Count of documented variant records; not manufacturing availability.
+		measure 'Documented Variants' = ```
+				
+				        COUNTROWS('Variant Portfolio')
+				```
+			formatString: #,##0
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: bff89157-2ca2-4868-b534-effd23ecc9f7
+
+		/// Cards with documented variant metadata.
+		measure 'Cards with Variant Documentation' = ```
+				
+				        CALCULATE(
+				            [Total Cards],
+				            'Card Portfolio'[has_variant_documentation] = TRUE()
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: fb3f43fc-eb66-4091-a96d-c62b83903e24
+
+		/// Physical cards with variant documentation divided by physical cards.
+		measure 'Physical Variant Coverage' = ```
+				
+				        DIVIDE(
+				            CALCULATE(
+				                [Cards with Variant Documentation],
+				                KEEPFILTERS(
+				                    'Card Portfolio'[product_format] = "Physical"
+				                )
+				            ),
+				            CALCULATE(
+				                [Total Cards],
+				                KEEPFILTERS(
+				                    'Card Portfolio'[product_format] = "Physical"
+				                )
+				            )
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: 922209c4-6deb-40cb-8335-24bd98285dba
+
+		/// Documented variants divided by cards with variant documentation.
+		measure 'Average Documented Variants per Card' = ```
+				
+				        DIVIDE(
+				            [Documented Variants],
+				            [Cards with Variant Documentation]
+				        )
+				```
+			formatString: #,##0.00
+			displayFolder: 04 - Creative & Promotional Strategy
+			lineageTag: 99ce8a1c-4f64-4ebf-8649-bcc9ea7566bd
+
+		/// Physical cards in the pricing catalogue including unpriced cards.
+		measure 'Physical Pricing Catalogue' = ```
+				
+				        COUNTROWS('Card Pricing')
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 7a1197d2-f89e-4346-ada6-d4e8623609d2
+
+		/// Physical cards with validated marketplace pricing.
+		measure 'Cards with Validated Pricing' = ```
+				
+				        CALCULATE(
+				            COUNTROWS('Card Pricing'),
+				            'Card Pricing'[has_validated_pricing] = TRUE()
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: ce2f2f55-2b94-42bb-8a37-61905f9aac8e
+
+		/// Validated priced cards divided by physical pricing catalogue.
+		measure 'Validated Pricing Coverage' = ```
+				
+				        DIVIDE(
+				            [Cards with Validated Pricing],
+				            [Physical Pricing Catalogue]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: b27eefd8-6f80-44fb-b447-2969b7c2a3c5
+
+		/// Physical cards with a standard price benchmark.
+		measure 'Standard Priced Cards' = ```
+				
+				        CALCULATE(
+				            COUNTROWS('Card Pricing'),
+				            'Card Pricing'[has_standard_price] = TRUE()
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 5b7d0b4c-9915-416b-ba2f-65caad241fec
+
+		/// Physical cards with a holo price benchmark.
+		measure 'Holo Priced Cards' = ```
+				
+				        CALCULATE(
+				            COUNTROWS('Card Pricing'),
+				            'Card Pricing'[has_holo_price] = TRUE()
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: d435574b-9950-42f0-a546-c0970e41eadb
+
+		/// Standard priced cards divided by physical pricing catalogue.
+		measure 'Standard Pricing Coverage' = ```
+				
+				        DIVIDE(
+				            [Standard Priced Cards],
+				            [Physical Pricing Catalogue]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 91c6dbca-8014-4f2e-9f91-098562b059e6
+
+		/// Holo priced cards divided by physical pricing catalogue.
+		measure 'Holo Pricing Coverage' = ```
+				
+				        DIVIDE(
+				            [Holo Priced Cards],
+				            [Physical Pricing Catalogue]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 84e644ea-a476-4b97-9b62-a4a1203a4ca7
+
+		/// Distinct validated marketplace product identifiers.
+		measure 'Validated Marketplace Products' = ```
+				
+				        DISTINCTCOUNT(
+				            'Marketplace Pricing'[marketplace_product_id]
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 76b803de-7322-4fc4-a26c-bdc84588ad48
+
+		/// Median card-level standard benchmark in EUR; secondary-market snapshot.
+		measure 'Median Standard Price EUR' = ```
+				
+				        MEDIAN('Card Pricing'[standard_price_benchmark_eur])
+				```
+			formatString: €#,##0.00
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: f3237457-0703-4e8a-843c-0377e195ee78
+
+		/// Mean card-level standard benchmark in EUR; not revenue or MSRP.
+		measure 'Average Standard Price EUR' = ```
+				
+				        AVERAGE('Card Pricing'[standard_price_benchmark_eur])
+				```
+			formatString: €#,##0.00
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: e71f0db9-8109-4ea0-8e88-713e2833c0b8
+
+		/// Median card-level holo benchmark in EUR; secondary-market snapshot.
+		measure 'Median Holo Price EUR' = ```
+				
+				        MEDIAN('Card Pricing'[holo_price_benchmark_eur])
+				```
+			formatString: €#,##0.00
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 26fbbfc1-b6b2-4f2f-a78b-0095bb7688fa
+
+		/// 90th percentile of available standard card-level benchmarks in EUR.
+		measure 'Standard Price P90 EUR' = ```
+				
+				        PERCENTILEX.INC(
+				            FILTER(
+				                'Card Pricing',
+				                'Card Pricing'[has_standard_price] = TRUE()
+				            ),
+				            'Card Pricing'[standard_price_benchmark_eur],
+				            0.9
+				        )
+				```
+			formatString: €#,##0.00
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 61df5363-0092-476e-a414-344a1b785d24
+
+		/// Standard priced cards with benchmark at least EUR 20; analyst threshold.
+		measure 'High Value Cards' = ```
+				
+				        CALCULATE(
+				            [Standard Priced Cards],
+				            KEEPFILTERS(
+				                'Card Pricing'[standard_price_benchmark_eur] >= 20
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 372b03de-6ab7-4c72-8c0f-a0e66177af80
+
+		/// High-value cards divided by standard priced cards.
+		measure 'High Value Card Share' = ```
+				
+				        DIVIDE(
+				            [High Value Cards],
+				            [Standard Priced Cards]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 853f402e-7d85-4abf-bb9d-5c0f284e466b
+
+		/// Standard priced cards with benchmark at least EUR 100; analyst threshold.
+		measure 'Premium Cards' = ```
+				
+				        CALCULATE(
+				            [Standard Priced Cards],
+				            KEEPFILTERS(
+				                'Card Pricing'[standard_price_benchmark_eur] >= 100
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 00085b58-ff5a-4f77-a7a6-bc621723fc6d
+
+		/// Premium cards divided by standard priced cards.
+		measure 'Premium Card Share' = ```
+				
+				        DIVIDE(
+				            [Premium Cards],
+				            [Standard Priced Cards]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 5a08e466-724f-4c98-907d-4b51e09dde11
+
+		/// Marketplace product rows with positive standard and holo averages.
+		measure 'Paired Holo Standard Products' = ```
+				
+				        COUNTROWS(
+				            FILTER(
+				                'Marketplace Pricing',
+				                'Marketplace Pricing'[standard_avg_eur] > 0
+				                    && 'Marketplace Pricing'[holo_avg_eur] > 0
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: e07dccc1-a45c-4c68-ab9d-e2e9768637cc
+
+		/// Median within-product holo-to-standard average price ratio.
+		measure 'Median Holo Standard Ratio' = ```
+				
+				        MEDIANX(
+				            FILTER(
+				                'Marketplace Pricing',
+				                'Marketplace Pricing'[standard_avg_eur] > 0
+				                    && 'Marketplace Pricing'[holo_avg_eur] > 0
+				            ),
+				            DIVIDE(
+				                'Marketplace Pricing'[holo_avg_eur],
+				                'Marketplace Pricing'[standard_avg_eur]
+				            )
+				        )
+				```
+			formatString: 0.00"x"
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: b05f6109-1d4d-4b90-be61-4f6df9d18674
+
+		/// Products with positive standard seven-day average and thirty-day average at least EUR 5.
+		measure 'Pricing Signal Eligible Products' = ```
+				
+				        COUNTROWS(
+				            FILTER(
+				                'Marketplace Pricing',
+				                'Marketplace Pricing'[standard_avg7_eur] > 0
+				                    && 'Marketplace Pricing'[standard_avg30_eur] >= 5
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: bd87caf3-156e-4e48-b370-d3f15d2e6a92
+
+		/// Eligible products with seven-day average at least 20 percent above thirty-day average.
+		measure 'Positive Pricing Signals' = ```
+				
+				        COUNTROWS(
+				            FILTER(
+				                'Marketplace Pricing',
+				                'Marketplace Pricing'[standard_avg7_eur] > 0
+				                    && 'Marketplace Pricing'[standard_avg30_eur] >= 5
+				                    && DIVIDE(
+				                        'Marketplace Pricing'[standard_avg7_eur]
+				                            - 'Marketplace Pricing'[standard_avg30_eur],
+				                        'Marketplace Pricing'[standard_avg30_eur]
+				                    ) >= 0.20
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 18bd9fa4-04f0-466e-a5f2-15091f7d3a12
+
+		/// Eligible products with seven-day average at least 20 percent below thirty-day average.
+		measure 'Negative Pricing Signals' = ```
+				
+				        COUNTROWS(
+				            FILTER(
+				                'Marketplace Pricing',
+				                'Marketplace Pricing'[standard_avg7_eur] > 0
+				                    && 'Marketplace Pricing'[standard_avg30_eur] >= 5
+				                    && DIVIDE(
+				                        'Marketplace Pricing'[standard_avg7_eur]
+				                            - 'Marketplace Pricing'[standard_avg30_eur],
+				                        'Marketplace Pricing'[standard_avg30_eur]
+				                    ) <= -0.20
+				            )
+				        )
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 8ef40ae0-a480-48b8-9387-85171e327af3
+
+		/// Eligible products outside positive and negative signal classifications.
+		measure 'Neutral Pricing Signals' = ```
+				
+				        [Pricing Signal Eligible Products]
+				            - [Positive Pricing Signals]
+				            - [Negative Pricing Signals]
+				```
+			formatString: #,##0
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 08698aaf-83f8-4bcf-9858-5d06967c72c2
+
+		/// Share of eligible products with material pricing signals; single-snapshot window comparison, not a historical trend.
+		measure 'Material Pricing Signal Share' = ```
+				
+				        DIVIDE(
+				            [Positive Pricing Signals]
+				                + [Negative Pricing Signals],
+				            [Pricing Signal Eligible Products]
+				        )
+				```
+			formatString: 0.00%
+			displayFolder: 05 - Pricing Intelligence
+			lineageTag: 2db3ad72-0ecf-4283-a65e-d3b75480519e
+
+		column Placeholder
+			isHidden
+			formatString: 0
+			lineageTag: 4728d6db-2530-4a1a-bb61-242020cc441f
+			summarizeBy: sum
+			isNameInferred
+			sourceColumn: [Placeholder]
+
+			annotation SummarizationSetBy = Automatic
+
+		partition _Measures = calculated
+			mode: import
+			source =
+					
+					DATATABLE(
+					    "Placeholder", INTEGER,
+					    {
+					        {0}
+					    }
+					)
+
+		annotation PBI_Id = 6c5d0dd30db04602b59af017fa60a30d
+
